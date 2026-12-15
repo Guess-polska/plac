@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><title>Plac – załadunek</title>
+<style>
+:root{--ink:#111;--mut:#5c5c5c;--line:#d9d9d9;--red:#e4002b;--ok:#00703c}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;font:17px/1.45 system-ui,Arial,sans-serif;color:var(--ink);background:#fff;border-top:10px solid var(--ink)}
+main{max-width:560px;margin:0 auto;padding:14px 16px 60px}
+h1{font-size:26px;line-height:1.1;margin:0 0 6px}p{margin:6px 0}
+button,.btn{font:700 18px system-ui,Arial,sans-serif;min-height:56px;width:100%;border:2px solid var(--ink);background:#fff;color:var(--ink);display:grid;place-items:center;text-align:center;padding:8px;cursor:pointer}
+.red{background:var(--red);border-color:var(--red);color:#fff}input{font:22px system-ui;min-height:52px;width:100%;padding:8px 12px;border:2px solid var(--ink)}
+.licz{display:flex;align-items:baseline;gap:12px;font-weight:800}.licz b{font-size:64px;line-height:1}.licz span{font-size:26px;color:var(--mut)}
+.pas{height:14px;background:var(--line);margin:6px 0 12px}.pas i{display:block;height:100%;background:var(--ok)}
+#kam{position:relative;background:#000;margin:10px -16px}#kam video{width:100%;height:56vh;object-fit:cover;display:block}
+#kam::after{content:"";position:absolute;inset:18% 16%;border:4px solid #fff;pointer-events:none}
+#stan{position:absolute;left:0;right:0;bottom:0;background:#111;color:#fff;padding:12px 16px;font-weight:700;font-size:20px;z-index:1}
+#lat{position:absolute;right:10px;top:10px;width:auto;min-height:44px;font-size:15px;z-index:1}
+.poz{display:grid;grid-template-columns:40px 1fr;gap:10px;border-bottom:1px solid var(--line);padding:10px 4px}.poz i{font-style:normal;width:34px;height:34px;border:2px solid var(--ink);display:grid;place-items:center;font-weight:800;font-size:20px}.poz.l{background:#e7f4ec}.poz.l i{background:var(--ok);border-color:var(--ok);color:#fff}.poz b{color:var(--red)}.mut{color:var(--mut);font-size:15px}
+#wyn{position:fixed;inset:0;z-index:9;display:grid;place-items:center;text-align:center;color:#fff;background:var(--ok);padding:22px}#wyn.zle{background:#c00020}#wyn h2{font-size:clamp(38px,11vw,60px);line-height:1.05;margin:0}#wV{font-size:24px;font-weight:800;margin:12px 0;overflow-wrap:anywhere}#wO{font-size:21px;margin-bottom:18px}
+.box{border:3px solid var(--ok);padding:16px;margin:14px 0}.err{color:#b00020;font-weight:700}details{margin:16px 0;border-top:2px solid var(--ink)}summary{font-weight:700;padding:12px 0;cursor:pointer}
+</style></head><body><main>
+<div id="start"><h1>Załadunek</h1><p id="sI">Wczytuję listę…</p><form id="kodF" hidden><label for="kod">Kod listy załadunkowej (6 cyfr)</label><input id="kod" inputmode="numeric" maxlength="6" autocomplete="off"><p></p><button class="red">Otwórz listę</button></form></div>
+<div id="lista" hidden><h1 id="tyt"></h1><p id="dane"></p><div class="licz"><b id="n"></b><span id="z"></span></div><div class="pas"><i id="pas"></i></div>
+<div id="kon" class="box" hidden></div>
+<div id="kam" hidden><video playsinline muted autoplay></video><button id="lat" hidden>Latarka</button><div id="stan">Skieruj aparat na kod QR za szybą</div></div>
+<div id="brak" hidden><p class="err" id="brakI"></p><button class="red" id="wlacz">Włącz aparat</button></div>
+<div id="auta"></div>
+<details id="inne"><summary>Kod nie działa? Wpisz VIN</summary><label for="vin">6 ostatnich znaków VIN</label><input id="vin" autocomplete="off" autocapitalize="characters"><p></p><button id="vinB">Odhacz</button><p></p><button id="brakB" hidden></button></details></div>
+</main>
+<div id="wyn" hidden role="alert"><div><h2 id="wT"></h2><div id="wV"></div><p id="wO"></p><button id="wB">Rozumiem</button></div></div>
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const LS={get(k){try{return localStorage.getItem('plac.'+k)||''}catch(e){return ''}},set(k,v){try{localStorage.setItem('plac.'+k,v)}catch(e){}}};
+const par=new URLSearchParams(location.hash.slice(1)),ok=(v,r)=>r.test(v||'')?v:'';
+const E=ok(par.get('e'),/^[\w-]{20,200}$/)||ok(LS.get('e'),/^[\w-]{20,200}$/);let Z=ok(par.get('z'),/^[a-f0-9]{32}$/),L=null,zajete=false,ost='',czas=0,S=null,skan=false,det=null;
+if(E)LS.set('e',E);
+async function api(f,...a){
+  let r;try{r=await (await fetch('https://script.google.com/macros/s/'+E+'/exec',{method:'POST',body:JSON.stringify({f,a}),redirect:'follow'})).json();}catch(e){throw new Error('Brak połączenia. Sprawdź internet i zeskanuj jeszcze raz.');}
+  if(r.e)throw new Error(r.e);return r.v;
+}
+const D=s=>s?String(s).split('-').reverse().join('.'):'',VH=v=>esc(v.slice(0,-6))+'<b>'+esc(v.slice(-6))+'</b>',ile=()=>L.cars.filter(c=>c.l).length;
+let AC=null;function dzwiek(d){try{AC=AC||new AudioContext();AC.resume();const o=AC.createOscillator(),g=AC.createGain();o.frequency.value=d?880:220;g.gain.value=.25;o.connect(g).connect(AC.destination);o.start();o.stop(AC.currentTime+(d?.15:.8));}catch(e){}try{navigator.vibrate?.(d?90:[300,100,300,100,300])}catch(e){}}
+function rys(){
+  const n=ile(),w=L.cars.length,o=L.stage==='zaladunek';$('#start').hidden=true;$('#lista').hidden=false;
+  $('#tyt').textContent='Załadunek '+L.code;$('#dane').innerHTML=esc([L.driver,[L.tractor,L.trailer].filter(Boolean).join(' / ')].filter(Boolean).join(' · '))+'<br>Dostawa: <b>'+esc(L.delivery)+'</b>';
+  $('#n').textContent=n;$('#z').textContent='z '+w;$('#pas').style.width=n/w*100+'%';
+  $('#auta').innerHTML=[...L.cars].sort((a,b)=>a.l-b.l).map(c=>`<div class="poz ${c.l?'l':''}"><i>${c.l?'✓':''}</i><div>${VH(c.vin)}<div class="mut">${esc([c.make,c.model].filter(Boolean).join(' '))}${c.spot?' · miejsce '+esc(c.spot):''}</div></div></div>`).join('');
+  $('#kon').hidden=o;$('#inne').hidden=!o;if(!o){stop();$('#brak').hidden=true;$('#kon').innerHTML=L.stage==='wydany'?'<h1>Pojazdy wydane</h1><p>Ta lista jest zamknięta.</p>':'<h1>Załadunek zakończony</h1><p>Spedycja dostała powiadomienie. <b>Poczekaj na dokumenty CMR.</b></p>';}
+  const b=$('#brakB');b.hidden=!o||!n||n===w;b.textContent='Zakończ bez brakujących aut ('+(w-n)+')';delete b.dataset.s;
+}
+function wynik(zle,t,v,o){$('#wyn').className=zle?'zle':'';$('#wT').textContent=t;$('#wV').textContent=v;$('#wO').textContent=o;$('#wB').hidden=!zle;$('#wyn').hidden=false;clearTimeout(wynik.t);if(!zle)wynik.t=setTimeout(()=>$('#wyn').hidden=true,1300);}
+$('#wB').onclick=()=>{$('#wyn').hidden=true;czas=Date.now();};
+async function odhacz(vin){
+  if(zajete)return;zajete=true;$('#stan').textContent='Sprawdzam …'+vin.slice(-6);
+  try{
+    const r=JSON.parse(await api('odhacz',Z,vin,true));L=r.lista;rys();const n=ile(),w=L.cars.length,c=L.cars.find(x=>x.vin===vin)||{},m=[c.make,c.model].filter(Boolean).join(' ');
+    if(r.wynik==='obcy'){dzwiek(false);wynik(true,'STOP! Auto spoza listy',vin,[r.auto,r.opis,'Nie ładuj tego auta.'].filter(Boolean).join(' '));}
+    else{dzwiek(true);wynik(false,r.wynik==='juz'?'Już odhaczone':n+' z '+w,m+' …'+vin.slice(-6),L.stage!=='zaladunek'?'Komplet! Spedycja dostała wiadomość.':'Skanuj następny');}
+  }catch(e){dzwiek(false);wynik(true,'Nie zapisano','…'+vin.slice(-6),e.message);ost='';}
+  $('#stan').textContent='Skanuj następny';zajete=false;czas=Date.now();
+}
+const vinZ=s=>{s=String(s||'').toUpperCase();return (s.match(/[?&]V=([A-Z0-9]{17})/)||s.match(/#V-([A-Z0-9]{17})/)||s.match(/^([A-Z0-9]{17})$/)||[])[1]||'';};
+const cv=document.createElement('canvas'),cx=cv.getContext('2d',{willReadFrequently:true});
+async function czytaj(v){
+  if(det)try{for(const r of await det.detect(v)){const x=vinZ(r.rawValue);if(x)return x;}return '';}catch(e){det=null;}
+  if(!window.jsQR)return '';const k=Math.min(1,900/Math.max(v.videoWidth,v.videoHeight));cv.width=v.videoWidth*k|0;cv.height=v.videoHeight*k|0;cx.drawImage(v,0,0,cv.width,cv.height);const r=jsQR(cx.getImageData(0,0,cv.width,cv.height).data,cv.width,cv.height);return r?vinZ(r.data):'';
+}
+async function aparat(){
+  if(skan||!L||L.stage!=='zaladunek')return;$('#brak').hidden=true;
+  try{S=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}}});const v=$('#kam video');v.srcObject=S;await v.play();}
+  catch(e){$('#brak').hidden=false;$('#brakI').textContent=e.name==='NotAllowedError'?'Aparat jest zablokowany. Dotknij „Włącz aparat” i wybierz „Zezwól”. Jeśli pytanie się nie pojawia, dotknij ikony obok adresu strony i zezwól na aparat.':'Nie udało się włączyć aparatu ('+e.name+'). Zamknij inne aplikacje używające aparatu i spróbuj jeszcze raz.';return;}
+  skan=true;$('#kam').hidden=false;const t=S.getVideoTracks()[0];t.onended=()=>{stop();$('#brak').hidden=false;$('#brakI').textContent='Aparat się zatrzymał.';};
+  if(t.getCapabilities?.().torch){const b=$('#lat');b.hidden=false;let on=false;b.onclick=()=>{on=!on;t.applyConstraints({advanced:[{torch:on}]}).catch(()=>{});};}
+  try{navigator.wakeLock?.request('screen').catch(()=>{});}catch(e){}
+  try{if(window.BarcodeDetector&&(await BarcodeDetector.getSupportedFormats()).includes('qr_code'))det=new BarcodeDetector({formats:['qr_code']});}catch(e){}
+  while(skan){const v=$('#kam video');if($('#wyn').hidden&&!zajete&&v.videoWidth){const x=await czytaj(v);if(x&&skan&&(x!==ost||Date.now()-czas>5000)){ost=x;await odhacz(x);}}await new Promise(r=>setTimeout(r,150));}
+}
+function stop(){skan=false;if(S){const t=S.getTracks();t.forEach(x=>{x.onended=null;x.stop();});S=null;}$('#kam').hidden=true;}
+document.addEventListener('visibilitychange',()=>{if(document.hidden){if(skan)stop();}else if(L&&L.stage==='zaladunek'){odswiez().then(aparat);}});
+async function odswiez(){try{const l=JSON.parse(await api('zal',Z));if(!zajete){L=l;rys();}}catch(e){}}
+setInterval(()=>{if(L&&!document.hidden&&!zajete&&L.stage!=='wydany')odswiez();},20000);
+$('#wlacz').onclick=aparat;
+$('#vinB').onclick=()=>{const q=$('#vin').value.toUpperCase().replace(/[^A-Z0-9]/g,'').replace(/[OQ]/g,'0').replace(/I/g,'1');if(q.length<4)return;$('#vin').value='';if(q.length===17)return odhacz(q);const m=L.cars.filter(c=>c.vin.endsWith(q));if(m.length===1)odhacz(m[0].vin);else{dzwiek(false);wynik(true,m.length?'Wpisz więcej znaków':'STOP! Auto spoza listy','…'+q,m.length?'Pasuje kilka aut.':'Na tej liście nie ma auta z takim końcem VIN.');}};
+$('#brakB').onclick=async e=>{const b=e.target;if(!b.dataset.s){b.dataset.s=1;b.textContent='Dotknij ponownie, aby zakończyć bez tych aut';return;}zajete=true;try{L=JSON.parse(await api('zakoncz',Z,true));dzwiek(true);rys();scrollTo(0,0);}catch(x){wynik(true,'Nie zapisano','',x.message);}zajete=false;};
+$('#kodF').onsubmit=async e=>{e.preventDefault();$('#sI').textContent='Sprawdzam kod…';try{Z=await api('zalKod',$('#kod').value);await otworz();}catch(x){$('#sI').textContent=x.message;}};
+async function otworz(){
+  if(!E){$('#sI').textContent='Otwórz tę stronę z linku, który przysłał spedytor.';return;}
+  if(!Z){$('#sI').textContent='';$('#kodF').hidden=false;return;}
+  try{L=JSON.parse(await api('zal',Z));}catch(e){$('#sI').textContent=e.message;$('#kodF').hidden=false;return;}
+  rys();aparat();
+}
+addEventListener('hashchange',()=>location.reload());
+otworz();
+}
+</script></body></html>
